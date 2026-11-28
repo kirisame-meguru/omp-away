@@ -107,6 +107,69 @@ class NotificationFormTest {
         instrument.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
     }
 
+    @Test fun releaseChecklistOpensAsAWholeRatherThanSubmittingAPartialAnswer() {
+        assumeTrue(BuildConfig.ISOLATED_INTEGRATION)
+        var safe = false
+        instrument.runOnMainSync { safe = !app.paired && app.store.state.pending.isEmpty() }
+        assumeTrue(safe)
+        assumeTrue(Invites.allowed(context))
+        val title = "What must be ready before the first release?"
+        fun choice(name: String, question: String, multi: Boolean, checked: Set<Int>, vararg labels: String) =
+            JSONObject().put("kind", "choice").put("name", name).put("question", question).put("required", true)
+                .put("multi", multi).put("array", multi).put("options", JSONArray().apply {
+                    labels.forEachIndexed { index, label ->
+                        put(JSONObject().put("value", "$index").put("checked", index in checked)
+                            .put("label", JSONArray().put(JSONObject().put("text", label))))
+                    }
+                })
+        val fields = listOf(
+            choice("blockers", "Choose at least two", true, setOf(0, 4),
+                "Let people answer a pending question from the notification drawer.",
+                "Keep drafts intact when the phone disconnects and reconnects.",
+                "Show a receipt only after the desktop confirms the answer.",
+                "Keep question text and answer choices off the public lock screen.",
+                "Let people attach a note to an individual choice without losing the other selections they have already made.",
+                "Let the desktop close a question that is still open on the phone.",
+                "Use the system ringtone only when someone explicitly starts a call.",
+                "Explain what to do if the desktop cannot confirm a submission."),
+            choice("timing", "When should these changes ship?", false, setOf(1),
+                "Before the first public release", "During the limited rollout, before wider availability",
+                "In the next scheduled update after launch"),
+            JSONObject().put("kind", "text").put("name", "reason").put("required", true)
+                .put("question", "Why are these release blockers?").put("placeholder", "Add your note…"))
+        val form = JSONObject().put("title", title).put("description",
+            "Review the release checklist below. Think about someone answering from their phone while their desktop is unattended: " +
+                "the connection may drop, the screen may be locked, or the question may close before they finish. " +
+                "Select the changes you would block the release on. In your note, describe the failure that matters most and who it would affect.")
+            .put("sections", JSONArray().put(JSONObject().put("blocks", JSONArray(fields.map {
+                JSONObject().put("kind", "field").put("field", it)
+            }))))
+        val oldPreview = app.inviteSettings.showPreview
+        try {
+            instrument.runOnMainSync {
+                app.inviteSettings.showPreview = true
+                app.reconcileInbox(listOf(InboxItem(id, "Example", title, System.currentTimeMillis())))
+                app.forms[id] = form
+                app.store.invite(id, true)
+                Invites.show(context, id, app.store.state.pending[id])
+            }
+            val card = view()
+            assertEquals(title, card.findViewById<TextView>(R.id.form_title).text.toString())
+            assertEquals(context.uiString(R.string.open_full_question), card.findViewById<TextView>(R.id.form_submit).text)
+            assertEquals(0, card.findViewById<ViewGroup>(R.id.form_options).childCount)
+            if (InstrumentationRegistry.getArguments().getString("captureChecklist") == "true") {
+                val ui = instrument.uiAutomation
+                assertTrue(ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS))
+                try {
+                    ui.waitForIdle(500, 5000)
+                    context.cacheDir.resolve("release-checklist-shade.png").outputStream().use {
+                        assertTrue(ui.takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+                    }
+                } finally { ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
+            }
+        } finally { resetFixture(oldPreview) }
+    }
+
     @Test fun choicesNotesOtherMultipleFieldsAndSubmissionUseRealNotificationControls() {
         assumeTrue(BuildConfig.ISOLATED_INTEGRATION)
         var safe = false
@@ -174,17 +237,19 @@ class NotificationFormTest {
             }
             val posted = context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.tag == id }
             throw AssertionError("Shade fixture failed; question notification posted=$posted", failure)
-        } finally {
-            instrument.runOnMainSync {
-                Invites.cancel(context, id)
-                app.forms.remove(id); app.drafts.remove(id); app.noteDrafts.remove(id)
-                app.notificationStates.remove(id); app.externalDrafts.remove(id); app.formMessages.remove(id)
-                app.inviteSettings.showPreview = oldPreview
-                app.reconcileInbox(emptyList())
-                app.store.state.invited.remove(id); app.store.state.closed.remove(id)
-                app.store.state.alerted.remove(id); app.store.state.acknowledged.remove(id)
-                app.store.reconcile(emptyList())
-            }
+        } finally { resetFixture(oldPreview) }
+    }
+
+    private fun resetFixture(oldPreview: Boolean) {
+        instrument.runOnMainSync {
+            Invites.cancel(context, id)
+            app.forms.remove(id); app.drafts.remove(id); app.noteDrafts.remove(id)
+            app.notificationStates.remove(id); app.externalDrafts.remove(id); app.formMessages.remove(id)
+            app.inviteSettings.showPreview = oldPreview
+            app.reconcileInbox(emptyList())
+            app.store.state.invited.remove(id); app.store.state.closed.remove(id)
+            app.store.state.alerted.remove(id); app.store.state.acknowledged.remove(id)
+            app.store.reconcile(emptyList())
         }
     }
 }
