@@ -201,6 +201,5 @@
     <string name="notification_add_note">"Добавить примечание"</string>
     <string name="notification_edit_note">"Изменить примечание"</string>
     <string name="notification_type_hint">"Нажмите «Ваш ответ» ниже, чтобы ввести текст."</string>
-    <string name="notification_previous">"‹ Назад"</string>
-    <string name="notification_next">"Далее ›"</string>
+    <string name="open_full_question">Открыть вопрос целиком</string>
 </resources>

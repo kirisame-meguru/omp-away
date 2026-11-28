@@ -37,6 +37,10 @@ internal object RadianceUi {
         arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
         intArrayOf(0xff77746c.toInt(), border))
 
+    fun fieldCaption(text: CharSequence, required: Boolean): CharSequence = if (!required) text else
+        android.text.SpannableStringBuilder(text).append(" ").append("*",
+            android.text.style.ForegroundColorSpan(rose), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
     fun dp(context: Context, value: Int) = (value * context.resources.displayMetrics.density + .5f).toInt()
 
     fun surface(context: Context, color: Int = surfaceColor, radius: Int = 16) = GradientDrawable().apply {

@@ -1,86 +1,72 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Expanded question notification. RemoteViews only: no editable views; text arrives through RemoteInput actions. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:background="@drawable/shade_card"
+    android:padding="6dp">
     <TextView
         android:id="@+id/form_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
+        android:textColor="#f4f1eb"
+        android:textSize="14sp"
+        android:textStyle="bold" />
     <TextView
         android:id="@+id/form_body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:textAppearance="@android:style/TextAppearance.Material.Notification" />
-    <TextView
-        android:id="@+id/form_caption"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
+        android:textColor="#c2bfb8"
+        android:textSize="13sp" />
     <LinearLayout
         android:id="@+id/form_options"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical" />
     <TextView
-        android:id="@+id/form_value"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:paddingTop="4dp"
-        android:textAppearance="@android:style/TextAppearance.Material.Notification" />
-    <TextView
         android:id="@+id/form_message"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="2"
-        android:paddingTop="4dp"
-        android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" />
-    <LinearLayout
-        android:id="@+id/form_nav"
+        android:textColor="#c2bfb8"
+        android:textSize="13sp" />
+    <TextView
+        android:id="@+id/form_submit"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:textColor="#f4f1eb"
+        android:textSize="14sp"
+        android:minHeight="36dp"
+        android:gravity="center"
+        android:layout_marginTop="2dp"
+        android:background="@drawable/shade_control" />
+    <LinearLayout
+        android:id="@+id/form_voice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="36dp"
+        android:layout_marginTop="2dp"
+        android:gravity="center"
+        android:background="@drawable/shade_control">
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:src="@drawable/ic_shade_mic"
+            android:importantForAccessibility="no" />
         <TextView
-            android:id="@+id/form_previous"
+            android:id="@+id/form_voice_label"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:gravity="center_vertical"
-            android:paddingEnd="12dp"
-            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
-        <TextView
-            android:id="@+id/form_page"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:gravity="center_vertical"
-            android:textAppearance="@android:style/TextAppearance.Material.Notification" />
-        <TextView
-            android:id="@+id/form_next"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:gravity="center_vertical"
-            android:paddingStart="12dp"
-            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
-        <TextView
-            android:id="@+id/form_voice"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:gravity="center_vertical|end"
-            android:maxLines="1"
-            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:textColor="#f4f1eb"
+            android:textSize="14sp" />
     </LinearLayout>
+    <TextView
+        android:id="@+id/form_negative"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#f4f1eb"
+        android:textSize="14sp"
+        android:minHeight="36dp"
+        android:gravity="center"
+        android:layout_marginTop="2dp"
+        android:background="@drawable/shade_control" />
 </LinearLayout>

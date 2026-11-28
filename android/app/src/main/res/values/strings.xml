@@ -197,6 +197,5 @@
     <string name="notification_add_note">"Add note"</string>
     <string name="notification_edit_note">"Edit note"</string>
     <string name="notification_type_hint">"Use “Your answer” below to type."</string>
-    <string name="notification_previous">"‹ Back"</string>
-    <string name="notification_next">"Next ›"</string>
+    <string name="open_full_question">Open full question</string>
 </resources>

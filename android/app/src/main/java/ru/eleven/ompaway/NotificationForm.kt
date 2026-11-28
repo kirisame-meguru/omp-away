@@ -20,11 +20,9 @@ import org.json.JSONObject
 internal object NotificationForm {
     private const val ACTION = "ru.eleven.ompaway.NOTIFICATION_FORM"
     private const val INPUT = "input"
-    private const val OPTIONS_PER_PAGE = 2 // SystemUI caps expanded custom content height.
 
     /** Shade-only state; drafts themselves are shared with the in-app form. */
     class State {
-        var page = 0
         var message: String? = null
         /** Fields whose Other choice is selected but whose text has not been entered yet. */
         val otherPending = mutableSetOf<String>()
@@ -51,7 +49,6 @@ internal object NotificationForm {
         /** Rows include a trailing Other row when the field allows it. */
         val rows get() = options.size + if (other) 1 else 0
     }
-    private class Page(val field: Int, val start: Int)
 
     private fun spans(items: JSONArray?) = buildString {
         if (items != null) for (i in 0 until items.length()) append(items.getJSONObject(i).optString("text"))
@@ -65,13 +62,6 @@ internal object NotificationForm {
                 val block = blocks.getJSONObject(j)
                 if (block.getString("kind") == "field") add(Field(block.getJSONObject("field")))
             }
-        }
-    }
-
-    private fun pages(fields: List<Field>): List<Page> = buildList {
-        for ((index, field) in fields.withIndex()) {
-            if (field.text || field.rows == 0) add(Page(index, 0))
-            else for (start in 0 until field.rows step OPTIONS_PER_PAGE) add(Page(index, start))
         }
     }
 
@@ -151,12 +141,8 @@ internal object NotificationForm {
     /** Returns false when the schema cannot be rendered; callers then keep the generic actions. */
     fun decorate(context: Context, builder: Notification.Builder, app: Gateway, id: String, schema: JSONObject, negative: PendingIntent): Boolean {
         val fields = try { fields(schema) } catch (_: org.json.JSONException) { return false }
-        val pages = pages(fields)
-        if (pages.isEmpty()) return false
+        if (fields.isEmpty()) return false
         val state = app.notificationStates.getOrPut(id) { State() }
-        state.page = state.page.coerceIn(0, pages.size - 1)
-        val page = pages[state.page]
-        val field = fields[page.field]
         val draft = draft(app, id, fields)
         val notes = app.noteDrafts[id]
         val optionNotes = schema.optBoolean("optionNotes")
@@ -169,64 +155,86 @@ internal object NotificationForm {
         }
         text(R.id.form_title, title)
         text(R.id.form_body, body)
-        text(R.id.form_caption, field.caption + if (field.required) " *" else "")
-        var value: String? = null
-        var input: Notification.Action? = null
-        if (field.text) {
-            val current = draft.optString(field.name)
-            value = current.ifBlank { context.uiString(R.string.notification_type_hint) }
-            input = inputAction(context, id, "text", page.field, context.uiString(R.string.your_answer), field.caption)
-        } else {
-            val values = selected(draft, field.name)
-            val customValue = custom(field, values)
-            val otherSelected = customValue != null || field.name in state.otherPending
-            for (row in page.start until minOf(field.rows, page.start + OPTIONS_PER_PAGE)) {
-                val option = field.options.getOrNull(row)
-                val checked = if (option != null) option.value in values else otherSelected
-                val mark = if (field.multi) (if (checked) "☑" else "☐") else (if (checked) "◉" else "○")
-                val label = option?.label ?: (context.uiString(R.string.other) + (customValue?.let { ": $it" } ?: ""))
-                val noted = note(notes, field.name, option?.value ?: customValue.orEmpty())?.takeIf { checked && it.isNotBlank() }
-                val line = RemoteViews(context.packageName, R.layout.notification_option)
-                line.setTextViewText(R.id.form_option, "$mark  $label" + (noted?.let { "\n    ✎ $it" } ?: ""))
-                if (option?.disabled == true || submitting) line.setBoolean(R.id.form_option, "setEnabled", false)
-                else line.setOnClickPendingIntent(R.id.form_option, broadcast(context, id, "select", page.field, row))
-                view.addView(R.id.form_options, line)
+        val inputs = mutableListOf<Notification.Action>()
+        // Never parcel unbounded collections to SystemUI. A large question opens as a single
+        // scrollable native form; no subset of it can accidentally be submitted from the shade.
+        var inline = fields.sumOf { 1 + it.rows } <= 10
+        if (inline) for ((index, field) in fields.withIndex()) {
+            val caption = RemoteViews(context.packageName, R.layout.notification_caption)
+            caption.setTextViewText(R.id.form_caption, RadianceUi.fieldCaption(field.caption, field.required))
+            view.addView(R.id.form_options, caption)
+            var input: Notification.Action? = null
+            if (field.text) {
+                val current = draft.optString(field.name)
+                if (current.isNotBlank()) caption.setTextViewText(R.id.form_caption, android.text.SpannableStringBuilder(RadianceUi.fieldCaption(field.caption, field.required)).append("\n").append(current))
+                input = inputAction(context, id, "text", index, context.uiString(R.string.your_answer), field.caption)
+            } else {
+                val values = selected(draft, field.name)
+                val customValue = custom(field, values)
+                val otherSelected = customValue != null || field.name in state.otherPending
+                for (row in 0 until field.rows) {
+                    val option = field.options.getOrNull(row)
+                    val checked = if (option != null) option.value in values else otherSelected
+                    val mark = if (field.multi) (if (checked) R.drawable.shade_checkbox_on else R.drawable.shade_checkbox_off)
+                        else (if (checked) R.drawable.shade_radio_on else R.drawable.shade_radio_off)
+                    val label = option?.label ?: (context.uiString(R.string.other) + (customValue?.let { ": $it" } ?: ""))
+                    val noted = note(notes, field.name, option?.value ?: customValue.orEmpty())?.takeIf { checked && it.isNotBlank() }
+                    val line = RemoteViews(context.packageName, R.layout.notification_option)
+                    line.setTextViewCompoundDrawablesRelative(R.id.form_option, mark, 0, 0, 0)
+                    line.setTextViewText(R.id.form_option, label + (noted?.let { "\n    ✎ $it" } ?: ""))
+                    if (checked) line.setInt(R.id.form_option, "setBackgroundResource", R.drawable.shade_selected)
+                    if (option?.disabled == true || submitting) line.setBoolean(R.id.form_option, "setEnabled", false)
+                    else line.setOnClickPendingIntent(R.id.form_option, broadcast(context, id, "select", index, row))
+                    view.addView(R.id.form_options, line)
+                }
+                val focus = state.focus[field.name]?.takeIf { it in values }
+                if (otherSelected && customValue == null)
+                    input = inputAction(context, id, "other", index, context.uiString(R.string.notification_other_answer),
+                        context.uiString(R.string.your_answer))
+                else if (optionNotes && focus != null) {
+                    val focusLabel = field.options.firstOrNull { it.value == focus }?.label ?: focus
+                    input = inputAction(context, id, "note", index,
+                        context.uiString(if (note(notes, field.name, focus).isNullOrBlank()) R.string.notification_add_note else R.string.notification_edit_note),
+                        context.uiString(R.string.notes_for, focusLabel), field.options.indexOfFirst { it.value == focus }.let { if (it < 0) field.options.size else it })
+                }
             }
-            val focus = state.focus[field.name]?.takeIf { it in values }
-            if (otherSelected && customValue == null)
-                input = inputAction(context, id, "other", page.field, context.uiString(R.string.notification_other_answer),
-                    context.uiString(R.string.your_answer))
-            else if (optionNotes && focus != null) {
-                val focusLabel = field.options.firstOrNull { it.value == focus }?.label ?: focus
-                input = inputAction(context, id, "note", page.field,
-                    context.uiString(if (note(notes, field.name, focus).isNullOrBlank()) R.string.notification_add_note else R.string.notification_edit_note),
-                    context.uiString(R.string.notes_for, focusLabel), field.options.indexOfFirst { it.value == focus }.let { if (it < 0) field.options.size else it })
-            }
+            input?.let(inputs::add)
         }
-        text(R.id.form_value, value)
         text(R.id.form_message, state.message ?: app.formMessage(id))
-        if (pages.size > 1) {
-            view.setViewVisibility(R.id.form_page, View.VISIBLE)
-            view.setTextViewText(R.id.form_page, "${state.page + 1}/${pages.size}")
-            fun nav(viewId: Int, label: Int, step: Int, enabled: Boolean) {
-                view.setTextViewText(viewId, context.uiString(label))
-                view.setViewVisibility(viewId, if (enabled) View.VISIBLE else View.INVISIBLE)
-                if (enabled) view.setOnClickPendingIntent(viewId, broadcast(context, id, "page", option = step))
-            }
-            nav(R.id.form_previous, R.string.notification_previous, 0, state.page > 0)
-            nav(R.id.form_next, R.string.notification_next, 1, state.page < pages.size - 1)
-        } else for (viewId in intArrayOf(R.id.form_previous, R.id.form_page, R.id.form_next)) view.setViewVisibility(viewId, View.GONE)
+        val canSubmit = !submitting && app.idle && fields.none { field ->
+            field.name in state.otherPending || field.required &&
+                (if (field.text) draft.optString(field.name).isBlank() else selected(draft, field.name).isEmpty())
+        }
+        fun primary(label: Int, enabled: Boolean, target: PendingIntent) {
+            view.setTextViewText(R.id.form_submit, context.uiString(label))
+            view.setInt(R.id.form_submit, "setBackgroundResource", if (enabled) R.drawable.shade_primary else R.drawable.shade_control)
+            view.setTextColor(R.id.form_submit, if (enabled) RadianceUi.surfaceColor else RadianceUi.disabled)
+            view.setBoolean(R.id.form_submit, "setEnabled", enabled)
+            if (enabled) view.setOnClickPendingIntent(R.id.form_submit, target)
+        }
+        primary(R.string.submit_answer, canSubmit, broadcast(context, id, "submit"))
         if (schema.optBoolean("voice", true) && app.idle && !submitting) {
-            view.setTextViewText(R.id.form_voice, context.uiString(R.string.answer_by_voice))
+            view.setTextViewText(R.id.form_voice_label, context.uiString(R.string.answer_by_voice))
             view.setOnClickPendingIntent(R.id.form_voice, Invites.intent(context, id, Invites.ANSWER, true))
         } else view.setViewVisibility(R.id.form_voice, View.GONE)
+        view.setTextViewText(R.id.form_negative, context.uiString(R.string.not_now))
+        view.setOnClickPendingIntent(R.id.form_negative, negative)
+        if (inline && inputs.size <= 3) {
+            val dp = context.resources.configuration.screenWidthDp.coerceIn(240, 480) - 96
+            val content = view.apply(context, android.widget.FrameLayout(context))
+            content.measure(View.MeasureSpec.makeMeasureSpec(RadianceUi.dp(context, dp), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.UNSPECIFIED)
+            inline = content.measuredHeight <= RadianceUi.dp(context, if (inputs.isEmpty()) 250 else 210)
+        } else inline = false
+        if (!inline) {
+            if (title.isBlank()) text(R.id.form_title, app.store.state.pending[id]?.question)
+            view.removeAllViews(R.id.form_options)
+            view.setInt(R.id.form_title, "setMaxLines", 2)
+            view.setInt(R.id.form_body, "setMaxLines", 2)
+            view.setInt(R.id.form_message, "setMaxLines", 1)
+            primary(R.string.open_full_question, true, Invites.intent(context, id, Invites.OPEN, true))
+        } else if (!submitting) inputs.forEach(builder::addAction)
         builder.setStyle(Notification.DecoratedCustomViewStyle()).setCustomBigContentView(view)
-        if (!submitting) {
-            input?.let(builder::addAction)
-            builder.addAction(Notification.Action.Builder(null, context.uiString(R.string.notification_submit),
-                broadcast(context, id, "submit")).build())
-        }
-        builder.addAction(Notification.Action.Builder(null, context.uiString(R.string.not_now), negative).build())
         return true
     }
 
@@ -252,14 +260,12 @@ internal object NotificationForm {
         }
         if (id in app.submitting) { app.refreshNotification(id); return }
         val fields = try { fields(schema) } catch (_: org.json.JSONException) { return }
-        val pages = pages(fields)
         val field = fields.getOrNull(fieldIndex) ?: return
         val state = app.notificationStates.getOrPut(id) { State() }
         val draft = draft(app, id, fields)
         val reply = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(INPUT)?.toString()
         state.message = null
         when (op) {
-            "page" -> state.page = (state.page + if (row == 1) 1 else -1).coerceIn(0, pages.size - 1)
             "select" -> if (!field.text && row in 0 until field.rows) {
                 val values = selected(draft, field.name)
                 val customValue = custom(field, values)
@@ -315,7 +321,6 @@ internal object NotificationForm {
                     message?.let { index to it }
                 }
                 if (error != null) {
-                    state.page = pages.indexOfFirst { it.field == error.first }.coerceAtLeast(0)
                     state.message = error.second
                 } else {
                     val notes = JSONArray()

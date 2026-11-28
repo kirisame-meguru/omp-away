@@ -64,17 +64,24 @@ class NotificationFormTest {
     private fun clickOption(index: Int) {
         instrument.runOnMainSync {
             val options = viewOnMain().findViewById<ViewGroup>(R.id.form_options)
-            assertTrue(options.getChildAt(index).performClick())
+            assertTrue(options.getChildAt(index + 1).performClick())
         }
     }
 
     private fun viewOnMain(): View = Invites.notification(context, id, app.store.state.pending[id])
         .bigContentView.apply(context, FrameLayout(context))
 
-    private fun next() {
-        val before = app.notificationStates[id]!!.page
-        instrument.runOnMainSync { assertTrue(viewOnMain().findViewById<View>(R.id.form_next).performClick()) }
-        await("Next page did not arrive") { app.notificationStates[id]!!.page == before + 1 }
+    /** Exercise each short form independently; the combined schema must use the overflow handoff. */
+    private fun shortForm(field: Int, option: Int? = null, other: Boolean = false, voice: Boolean = false) {
+        val block = JSONObject(schema.getJSONArray("sections").getJSONObject(0).getJSONArray("blocks").getJSONObject(field).toString())
+        val definition = block.getJSONObject("field")
+        if (option != null) definition.put("options", JSONArray().put(definition.getJSONArray("options").getJSONObject(option)))
+        definition.put("other", other)
+        instrument.runOnMainSync {
+            app.forms[id] = JSONObject().put("voice", voice).put("optionNotes", true).put("sections",
+                JSONArray().put(JSONObject().put("blocks", JSONArray().put(block))))
+            Invites.show(context, id, app.store.state.pending[id])
+        }
     }
 
     private fun reply(action: Notification.Action, text: String) {
@@ -86,7 +93,7 @@ class NotificationFormTest {
 
     private fun selectBlue() {
         if (InstrumentationRegistry.getArguments().getString("shadeInput") != "true") {
-            clickOption(1)
+            clickOption(0)
             return
         }
         // Optional real-shade acceptance: tap Blue on the device within a minute.
@@ -120,37 +127,42 @@ class NotificationFormTest {
             assertEquals(0, note.flags and Notification.FLAG_INSISTENT)
             assertNull(note.fullScreenIntent)
             assertNotNull(note.bigContentView)
-            assertFalse(note.actions.any { it.title.toString() == "Answer call" })
+            assertFalse(note.actions.orEmpty().any { it.title.toString() == "Answer call" })
             assertFalse(note.publicVersion.extras.toString().contains("favorite"))
             assertEquals("Shade question: favorite color", view().findViewById<TextView>(R.id.form_title).text.toString())
             assertEquals("blue", app.drafts[id]!!.getString("color"))
+            assertEquals(context.uiString(R.string.open_full_question), view().findViewById<TextView>(R.id.form_submit).text)
+            shortForm(0, 1, voice = true)
             selectBlue()
             await("Blue did not become note focus") { app.notificationStates[id]?.focus?.get("color") == "blue" }
             note = notification()
             val blueNote = note.actions.single { !it.remoteInputs.isNullOrEmpty() }
             reply(blueNote, "A calm color")
             await("Note did not arrive through RemoteInput") { app.noteDrafts[id]?.optJSONObject(0)?.optString("text") == "A calm color" }
+            shortForm(0, 0)
             clickOption(0)
             await("Radio selection did not change") { app.drafts[id]?.optString("color") == "red" }
             reply(blueNote, "Must not attach to Red")
             instrument.waitForIdleSync()
             assertEquals("A calm color", app.noteDrafts[id]!!.getJSONObject(0).getString("text"))
-            next()
-            instrument.runOnMainSync { assertFalse(viewOnMain().findViewById<ViewGroup>(R.id.form_options).getChildAt(0).isEnabled) }
-            clickOption(1) // Other, on the second option page.
+            instrument.runOnMainSync { app.drafts[id]!!.remove("color") } // Begin an unanswered Other fixture.
+            shortForm(0, 2, other = true)
+            instrument.runOnMainSync { assertFalse(viewOnMain().findViewById<ViewGroup>(R.id.form_options).getChildAt(1).isEnabled) }
+            clickOption(1) // Other, immediately below the disabled option.
             await("Other did not select") { "color" in app.notificationStates[id]!!.otherPending }
             reply(notification().actions.single { !it.remoteInputs.isNullOrEmpty() }, "Violet")
             await("Other text was not saved") { app.drafts[id]?.optString("color") == "Violet" }
-            next()
+            shortForm(1)
             clickOption(0)
             await("First checkbox was not saved") { app.drafts[id]?.optJSONArray("extras")?.length() == 1 }
             clickOption(1)
             await("Second checkbox was not saved") { app.drafts[id]?.optJSONArray("extras")?.length() == 2 }
-            next()
+            shortForm(2)
+            assertFalse(view().findViewById<View>(R.id.form_submit).isEnabled)
             reply(notification().actions.single { !it.remoteInputs.isNullOrEmpty() }, "Because it is restful")
             await("Text reply was not saved") { app.drafts[id]?.optString("reason") == "Because it is restful" }
             // No paired transport exists: pressing Submit must report not-sent, never fake success.
-            notification().actions.single { it.title.toString() == context.uiString(R.string.notification_submit) }.actionIntent.send()
+            instrument.runOnMainSync { assertTrue(viewOnMain().findViewById<View>(R.id.form_submit).performClick()) }
             await("Disconnected submit did not report failure") { app.formMessage(id)?.contains("not sent", ignoreCase = true) == true }
             assertFalse(id in app.submitting)
             assertTrue(id in app.store.state.pending)

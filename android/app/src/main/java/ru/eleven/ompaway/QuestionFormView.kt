@@ -33,6 +33,14 @@ internal class QuestionFormView(
     private val readers = linkedMapOf<String, () -> Any?>()
     private val noteReaders = mutableListOf<() -> JSONObject?>()
     private val inputs = mutableListOf<View>()
+    private val missingRequired = mutableListOf<() -> Boolean>()
+    private var submissionAvailable = true
+    private fun updateSubmit() { send.isEnabled = submissionAvailable && missingRequired.none { it() } }
+    private val updateOnEdit = object : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = updateSubmit()
+        override fun afterTextChanged(s: android.text.Editable?) = Unit
+    }
     private val validators = mutableListOf<() -> String?>()
     private val message = label("")
     private val send = RadianceUi.button(context, context.uiString(R.string.submit_answer), primary = true) {
@@ -83,8 +91,7 @@ internal class QuestionFormView(
             }
             if (title.isNotEmpty()) {
                 authored(title)
-                val caption = if (sharedCaption?.optBoolean("required") == true)
-                    SpannableStringBuilder(title).append(" *") else title
+                val caption = RadianceUi.fieldCaption(title, sharedCaption?.optBoolean("required") == true)
                 addView(label(caption, true))
             }
             for (j in 0 until blocks.length()) {
@@ -133,10 +140,12 @@ internal class QuestionFormView(
         if (childCount == 0) throw JSONException("Empty touch form")
         message.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         addView(message); addView(send, RadianceUi.rowParams(context))
+        updateSubmit()
     }
 
     fun availability(enabled: Boolean, busy: Boolean, text: String?, canSubmit: Boolean = enabled) {
-        send.isEnabled = enabled && canSubmit && !busy
+        submissionAvailable = enabled && canSubmit && !busy
+        updateSubmit()
         for (input in inputs) input.isEnabled = enabled && !busy
         send.text = if (busy) context.uiString(R.string.awaiting_desktop_confirmation) else context.uiString(R.string.submit_answer)
         message.text = text.orEmpty()
@@ -148,11 +157,11 @@ internal class QuestionFormView(
 
     private fun field(field: JSONObject, draft: JSONObject?, showCaption: Boolean) {
         val name = field.getString("name")
-        val caption = field.optString("question", name) + if (field.optBoolean("required")) " *" else ""
+        val caption = RadianceUi.fieldCaption(field.optString("question", name), field.optBoolean("required"))
         if (showCaption) addView(label(caption, true))
         if (field.getString("kind") == "text") {
             val edit = editor(field.optBoolean("multiline"))
-            edit.contentDescription = caption
+            edit.contentDescription = caption.toString()
             // Keep authored instructions readable without changing single-line or numeric input.
             val placeholder = field.optString("placeholder")
             if (placeholder.isNotBlank()) addView(label(placeholder))
@@ -165,6 +174,10 @@ internal class QuestionFormView(
             }
             edit.setText(if (draft?.has(name) == true) draft.get(name).toString() else field.optString("value"))
             if (field.optBoolean("multiline")) edit.minLines = field.optInt("rows", 3).coerceIn(2, 8)
+            if (field.optBoolean("required")) {
+                missingRequired.add { edit.text.isNullOrBlank() }
+                edit.addTextChangedListener(updateOnEdit)
+            }
             readers[name] = { edit.text.toString() }
             val type = field.optString("type")
             val numeric = type == "number" || type == "range"
@@ -213,7 +226,8 @@ internal class QuestionFormView(
             val checked = control.isEnabled && if (draft != null) value in values else option.optBoolean("checked")
             if (multi) control.isChecked = checked
             else if (checked) initial = control as RadioButton
-            group.addView(control, LayoutParams(-1, -2)); controls.add(control to value)
+            styleChoice(control)
+            group.addView(control, RadianceUi.rowParams(context)); controls.add(control to value)
         }
         var other: CompoundButton? = null
         var otherText: EditText? = null
@@ -224,7 +238,8 @@ internal class QuestionFormView(
             other.contentDescription = context.uiString(R.string.field_other, caption)
             other.buttonTintList = RadianceUi.tint; other.minHeight = dp(48); other.textSize = 16f
             inputs.add(other)
-            group.addView(other, LayoutParams(-1, -2))
+            styleChoice(other)
+            group.addView(other, RadianceUi.rowParams(context))
             if (multi) other.isChecked = custom != null else if (custom != null) initial = other as RadioButton
             otherText = editor(false).apply { hint = context.uiString(R.string.your_answer); contentDescription = context.uiString(R.string.field_other, caption); setText(custom.orEmpty()) }
         }
@@ -275,7 +290,13 @@ internal class QuestionFormView(
             for ((control, value) in controls) if (control.isEnabled) note(control) { value }
             other?.let { note(it) { otherText?.text?.toString()?.trim().orEmpty() } }
         }
+        if (field.optBoolean("required")) missingRequired.add { controls.none { it.first.isChecked } && other?.isChecked != true }
+        if (otherText != null) {
+            missingRequired.add { other?.isChecked == true && otherText.text.isNullOrBlank() }
+            otherText.addTextChangedListener(updateOnEdit)
+        }
         fun selectionChanged() {
+            updateSubmit()
             otherText?.visibility = if (other?.isChecked == true) VISIBLE else GONE
             for ((control, row) in noteRows) row.visibility = if (control.isChecked) VISIBLE else GONE
         }
@@ -285,6 +306,14 @@ internal class QuestionFormView(
             for ((control, _) in controls) control.setOnCheckedChangeListener { _, _ -> selectionChanged() }
             other?.setOnCheckedChangeListener { _, _ -> selectionChanged() }
         }
+    }
+
+    private fun styleChoice(button: CompoundButton) {
+        button.background = android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_checked), context.getDrawable(R.drawable.shade_selected))
+            addState(intArrayOf(), context.getDrawable(R.drawable.shade_control))
+        }
+        button.setPadding(dp(8), dp(6), dp(8), dp(6))
     }
 
     private fun editor(multiline: Boolean) = EditText(context).apply {
