@@ -1,0 +1,9 @@
+<resources>
+    <item type="color" name="shade_ink">@android:color/white</item>
+    <item type="color" name="shade_muted">@android:color/secondary_text_dark</item>
+    <item type="color" name="shade_fill">@android:color/background_dark</item>
+    <item type="color" name="shade_outline">@android:color/darker_gray</item>
+    <item type="color" name="shade_accent">@android:color/holo_blue_light</item>
+    <item type="color" name="shade_on_accent">@android:color/black</item>
+    <item type="color" name="shade_error">@android:color/holo_red_light</item>
+</resources>

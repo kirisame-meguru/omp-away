@@ -310,8 +310,8 @@ internal class QuestionFormView(
 
     private fun styleChoice(button: CompoundButton) {
         button.background = android.graphics.drawable.StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_checked), context.getDrawable(R.drawable.shade_selected))
-            addState(intArrayOf(), context.getDrawable(R.drawable.shade_control))
+            addState(intArrayOf(android.R.attr.state_checked), RadianceUi.surface(context, RadianceUi.controlColor, 8).also { it.setStroke(dp(1), RadianceUi.cream) })
+            addState(intArrayOf(), RadianceUi.surface(context, RadianceUi.controlColor, 8))
         }
         button.setPadding(dp(8), dp(6), dp(8), dp(6))
     }

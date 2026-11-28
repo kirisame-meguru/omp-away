@@ -1,21 +1,19 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:background="@drawable/shade_card"
-    android:padding="6dp">
+    android:orientation="vertical">
     <TextView
         android:id="@+id/form_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#f4f1eb"
+        android:textColor="@color/shade_ink"
         android:textSize="14sp"
         android:textStyle="bold" />
     <TextView
         android:id="@+id/form_body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#c2bfb8"
+        android:textColor="@color/shade_muted"
         android:textSize="13sp" />
     <LinearLayout
         android:id="@+id/form_options"
@@ -26,13 +24,13 @@
         android:id="@+id/form_message"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#c2bfb8"
+        android:textColor="@color/shade_muted"
         android:textSize="13sp" />
     <TextView
         android:id="@+id/form_submit"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#f4f1eb"
+        android:textColor="@color/shade_submit_text"
         android:textSize="14sp"
         android:minHeight="36dp"
         android:gravity="center"
@@ -56,14 +54,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="5dp"
-            android:textColor="#f4f1eb"
+            android:textColor="@color/shade_ink"
             android:textSize="14sp" />
     </LinearLayout>
     <TextView
         android:id="@+id/form_negative"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#f4f1eb"
+        android:textColor="@color/shade_ink"
         android:textSize="14sp"
         android:minHeight="36dp"
         android:gravity="center"

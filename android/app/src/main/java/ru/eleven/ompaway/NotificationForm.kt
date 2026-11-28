@@ -161,12 +161,12 @@ internal object NotificationForm {
         var inline = fields.sumOf { 1 + it.rows } <= 10
         if (inline) for ((index, field) in fields.withIndex()) {
             val caption = RemoteViews(context.packageName, R.layout.notification_caption)
-            caption.setTextViewText(R.id.form_caption, RadianceUi.fieldCaption(field.caption, field.required))
+            caption.setTextViewText(R.id.form_caption, RadianceUi.fieldCaption(field.caption, field.required, context.getColor(R.color.shade_error)))
             view.addView(R.id.form_options, caption)
             var input: Notification.Action? = null
             if (field.text) {
                 val current = draft.optString(field.name)
-                if (current.isNotBlank()) caption.setTextViewText(R.id.form_caption, android.text.SpannableStringBuilder(RadianceUi.fieldCaption(field.caption, field.required)).append("\n").append(current))
+                if (current.isNotBlank()) caption.setTextViewText(R.id.form_caption, android.text.SpannableStringBuilder(RadianceUi.fieldCaption(field.caption, field.required, context.getColor(R.color.shade_error))).append("\n").append(current))
                 input = inputAction(context, id, "text", index, context.uiString(R.string.your_answer), field.caption)
             } else {
                 val values = selected(draft, field.name)
@@ -208,7 +208,6 @@ internal object NotificationForm {
         fun primary(label: Int, enabled: Boolean, target: PendingIntent) {
             view.setTextViewText(R.id.form_submit, context.uiString(label))
             view.setInt(R.id.form_submit, "setBackgroundResource", if (enabled) R.drawable.shade_primary else R.drawable.shade_control)
-            view.setTextColor(R.id.form_submit, if (enabled) RadianceUi.surfaceColor else RadianceUi.disabled)
             view.setBoolean(R.id.form_submit, "setEnabled", enabled)
             if (enabled) view.setOnClickPendingIntent(R.id.form_submit, target)
         }
