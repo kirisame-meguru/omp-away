@@ -135,6 +135,38 @@ jobs:
           native-relay/away-relay --version
           python3 tools/release/smoke_relay.py --binary "$AWAY_SOURCE_DIR/native-relay/away-relay"
 
+      - name: Publish the tagged source to the publication host
+        shell: bash
+        env:
+          # publish.py refuses to create a draft unless the tag exists on the
+          # publication host at the built commit. Mirroring is intentionally
+          # disabled, so the release publishes its own source ref.
+          AWAY_TAG_SERVER: ${{ vars.AWAY_PUBLISH_SERVER || vars.AWAY_SERVER_URL }}
+          AWAY_TAG_REPOSITORY: ${{ vars.AWAY_PUBLISH_REPOSITORY || vars.AWAY_REPOSITORY }}
+          AWAY_TAG_TOKEN: ${{ secrets.AWAY_PUBLISH_TOKEN || secrets.AWAY_RELEASE_TOKEN }}
+          AWAY_CHECKOUT_SERVER: ${{ vars.AWAY_SERVER_URL }}
+          AWAY_CHECKOUT_USER: ${{ secrets.AWAY_CHECKOUT_USER }}
+          AWAY_TAG_USER: ${{ vars.AWAY_PUBLISH_USER }}
+        run: |
+          set -eu
+          server="${AWAY_TAG_SERVER%/}"
+          user="${AWAY_TAG_USER:-}"
+          if [ -z "$user" ]; then
+            if [ "$server" = "${AWAY_CHECKOUT_SERVER%/}" ]; then user="$AWAY_CHECKOUT_USER"; else user=x-access-token; fi
+          fi
+          test -n "$AWAY_TAG_TOKEN"
+          test -n "$user"
+          cd "$AWAY_SOURCE_DIR"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$AWAY_TAG^{commit}")"
+          # A shallow checkout cannot be pushed; the source is small enough to complete.
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --quiet --unshallow origin; fi
+          # Credentials reach git through its environment, never the URL, argv or a stored remote.
+          export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.$server/.extraHeader"
+          export GIT_CONFIG_VALUE_0="Authorization: Basic $(printf '%s:%s' "$user" "$AWAY_TAG_TOKEN" | base64 -w0)"
+          # Non-forcing: a tag already pointing elsewhere must fail loudly, never move.
+          git push "$server/$AWAY_TAG_REPOSITORY.git" "refs/tags/$AWAY_TAG"
+
       - name: Upload draft and verify every remote byte
         shell: bash
         env:
