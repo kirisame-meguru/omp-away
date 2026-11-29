@@ -167,7 +167,43 @@ class NotificationFormTest {
                     }
                 } finally { ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
             }
+            if (InstrumentationRegistry.getArguments().getString("captureFullChecklist") == "true") captureFullChecklist()
         } finally { resetFixture(oldPreview) }
+    }
+
+    /** Capture the laid-out scroll content of the real detail activity, including the actions below the fold. */
+    private fun captureFullChecklist() {
+        val prefs = ScreenPreferences(context)
+        val oldQuality = prefs.quality
+        var activity: android.app.Activity? = null
+        try {
+            prefs.quality = 2
+            val detail = instrument.startActivitySync(Intent(context, InboxActivity::class.java)
+                .setAction(Invites.OPEN).putExtra(Invites.ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            activity = detail
+            instrument.waitForIdleSync()
+            fun scrollIn(v: View): android.widget.ScrollView? {
+                if (v is android.widget.ScrollView) return v
+                if (v is ViewGroup) for (i in 0 until v.childCount) scrollIn(v.getChildAt(i))?.let { return it }
+                return null
+            }
+            val scroll = requireNotNull(scrollIn(detail.window.decorView))
+            val content = scroll.getChildAt(0)
+            require(content.height > scroll.height)
+            val image = android.graphics.Bitmap.createBitmap(content.width, content.height, android.graphics.Bitmap.Config.ARGB_8888)
+            instrument.runOnMainSync {
+                val canvas = android.graphics.Canvas(image)
+                canvas.drawColor(RadianceUi.surfaceColor)
+                content.draw(canvas)
+            }
+            context.cacheDir.resolve("release-checklist-full.png").outputStream().use {
+                assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+            }
+            image.recycle()
+        } finally {
+            instrument.runOnMainSync { activity?.finish(); prefs.quality = oldQuality }
+            instrument.waitForIdleSync()
+        }
     }
 
     @Test fun choicesNotesOtherMultipleFieldsAndSubmissionUseRealNotificationControls() {
