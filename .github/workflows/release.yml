@@ -77,7 +77,7 @@ jobs:
           try:
               git('init', '--quiet')
               git('remote', 'add', 'origin', server + '/' + repo + '.git')
-              git('fetch', '--quiet', '--depth=1', 'origin', 'refs/tags/' + tag + ':refs/tags/' + tag)
+              git('fetch', '--quiet', 'origin', 'refs/tags/' + tag + ':refs/tags/' + tag)
               git('checkout', '--quiet', '--detach', 'refs/tags/' + tag)
               if env['AWAY_EVENT_NAME'] == 'push' and git('rev-parse', 'HEAD') != env['AWAY_EVENT_SHA']:
                   raise SystemExit('Tag source no longer matches the triggering commit')
@@ -158,8 +158,8 @@ jobs:
           test -n "$user"
           cd "$AWAY_SOURCE_DIR"
           test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$AWAY_TAG^{commit}")"
-          # A shallow checkout cannot be pushed; the source is small enough to complete.
-          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then git fetch --quiet --unshallow origin; fi
+          # A shallow checkout cannot be pushed; the checkout fetches the tag's full history.
+          test "$(git rev-parse --is-shallow-repository)" = false
           # Credentials reach git through its environment, never the URL, argv or a stored remote.
           export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1
           export GIT_CONFIG_KEY_0="http.$server/.extraHeader"
