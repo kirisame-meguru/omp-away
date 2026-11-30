@@ -1,0 +1,13 @@
+{
+	"name": "omp-away",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "OMP Away: native desktop plugin for OMP voice calls, phone questions, and the Away inbox",
+	"license": "MIT",
+	"engines": { "bun": ">=1.4.4" },
+	"omp": { "extensions": ["./plugin/src/index.ts"] },
+	"dependencies": {
+		"@oh-my-pi/pi-wire": "19.2.1"
+	}
+}

@@ -1,7 +1,7 @@
 import { UiNode, nativeSupports } from "@oh-my-pi/pi-tui";
 import { truncate, visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { registerBlob } from "@oh-my-pi/pi-tui/native/blobs";
-import { encodeQr, qrHalfBlocks } from "@oh-my-pi/pi-coding-agent/ui/transcript/figures/qr";
+import { encodeQr, qrHalfBlocks } from "./qr";
 import { awayBlock, pairingExpiry } from "../presentation";
 import type { Language } from "../language";
 import { message } from "../messages";
